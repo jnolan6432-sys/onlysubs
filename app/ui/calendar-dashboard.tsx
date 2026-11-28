@@ -323,11 +323,18 @@ export function CalendarDashboard({
     window.setTimeout(() => setHighlightedGameId((current) => current === gameId ? null : current), 2200);
   }, []);
 
+  const handledDeepLinkRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!deepLinkGameId) return;
-    const timer = window.setTimeout(() => scrollAndHighlightGame(deepLinkGameId), 300);
+    if (!deepLinkGameId || handledDeepLinkRef.current === deepLinkGameId) return;
+    const timer = window.setTimeout(() => {
+      handledDeepLinkRef.current = deepLinkGameId;
+      scrollAndHighlightGame(deepLinkGameId);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("game");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    }, 300);
     return () => window.clearTimeout(timer);
-  }, [deepLinkGameId, seasons, scrollAndHighlightGame]);
+  }, [deepLinkGameId, scrollAndHighlightGame]);
 
   const claimSeason = claimGame
     ? seasons.find((season) => season.id === claimGame.seasonId)
@@ -924,7 +931,7 @@ export function CalendarDashboard({
                     ? "Open claim window. Click to claim or set away."
                     : "Click to change availability."
               }`}
-              className={`relative flex aspect-[1/0.85] min-h-[84px] w-full min-w-0 flex-col overflow-hidden rounded-lg border p-2 text-left transition hover:brightness-95 focus:outline-none focus:ring-2 focus:ring-teal-700 disabled:cursor-not-allowed disabled:opacity-60 ${cardColors[game.status][startsAt > now ? "future" : "past"]} ${attentionPulseClass} ${highlightedGameId === game.id ? "ring-4 ring-yellow-400" : ""}`}
+              className={`relative flex aspect-[1/0.85] min-h-[84px] w-full min-w-0 flex-col overflow-hidden rounded-lg border p-2 text-left transition hover:brightness-95 focus:outline-none focus:ring-2 focus:ring-teal-700 disabled:cursor-not-allowed disabled:opacity-60 ${cardColors[game.status][startsAt > now ? "future" : "past"]} ${attentionPulseClass} ${highlightedGameId === game.id ? "ring-4 ring-teal-600 ring-offset-2" : ""}`}
               disabled={
                 busy ||
                 (commitmentLocked && !activePing && !needsClaimAction)
