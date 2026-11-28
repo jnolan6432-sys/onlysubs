@@ -1073,7 +1073,7 @@ export function CalendarDashboard({
                               className="border-b border-slate-100 p-3"
                               colSpan={dayColumns.length}
                             >
-                              <div className="grid gap-3 md:grid-cols-2">
+                              <div className={`grid gap-3 ${dayColumns.length >= 3 ? "md:grid-cols-2" : ""}`}>
                                 {renderPostSeasonCards(season)}
                               </div>
                             </td>

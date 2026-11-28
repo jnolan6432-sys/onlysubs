@@ -74,6 +74,16 @@ function blankSession(): SessionDraft {
   return { weekday: 2, startTime: "19:00", dates: [], mmpText: "", fmpText: "" };
 }
 
+function Help({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative ml-1 inline-block align-middle">
+      <button aria-expanded={open} aria-label="What does this setting do?" className="h-4 w-4 rounded-full border border-slate-400 text-[10px] leading-none text-slate-600 hover:bg-slate-100" type="button" onClick={(event) => { event.preventDefault(); setOpen((value) => !value); }}>?</button>
+      {open && <span className="absolute left-0 top-5 z-20 block w-72 border border-slate-300 bg-white p-2 text-xs font-normal leading-snug text-slate-700 shadow-md">{text}</span>}
+    </span>
+  );
+}
+
 export function MasterAdmin({ seasons, initialData }: { seasons: SeasonSummary[]; initialData: InitialData | null }) {
   const router = useRouter();
   const [seasonId, setSeasonId] = useState(initialData?.season.id ?? "");
@@ -89,7 +99,9 @@ export function MasterAdmin({ seasons, initialData }: { seasons: SeasonSummary[]
         fmpText: session.players.filter((player) => player.gender === "FMP").map((player) => `${player.name}${player.name ? " <" : ""}${player.email}${player.name ? ">" : ""}`).join("\n"),
       }))
     : [blankSession()]);
-  const [extraText, setExtraText] = useState(initialData?.extraPlayers.map((player) => `${player.name}${player.name ? " <" : ""}${player.email}${player.name ? ">" : ""}`).join("\n") ?? "");
+  const formatPoolPlayer = (player: { name: string; email: string }) => `${player.name}${player.name ? " <" : ""}${player.email}${player.name ? ">" : ""}`;
+  const [extraFmpText, setExtraFmpText] = useState(initialData?.extraPlayers.filter((player) => player.gender === "FMP").map(formatPoolPlayer).join("\n") ?? "");
+  const [extraMmpText, setExtraMmpText] = useState(initialData?.extraPlayers.filter((player) => player.gender === "MMP").map(formatPoolPlayer).join("\n") ?? "");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
@@ -164,7 +176,7 @@ export function MasterAdmin({ seasons, initialData }: { seasons: SeasonSummary[]
         const autoName = `${weekdays[session.weekday]} ${formatTime(session.startTime)}`;
         return { id: session.id, schedule_id: session.scheduleId, name: autoName, start_time: session.startTime, weekday: session.weekday, schedule_name: autoName, first_week: first, last_week: last, dates: [...new Set(session.dates)], players: [...mmp, ...fmp] };
       });
-      const extra = parsedPlayers(extraText, "FMP").players;
+      const extra = [...parsedPlayers(extraFmpText, "FMP").players, ...parsedPlayers(extraMmpText, "MMP").players];
 
       const response = await fetch("/api/admin/seasons", {
         method: "POST", headers: { "content-type": "application/json" },
@@ -300,7 +312,7 @@ export function MasterAdmin({ seasons, initialData }: { seasons: SeasonSummary[]
                 {sessions.length > 1 && <button className="h-8 border border-slate-300 px-2 text-red-700" type="button" onClick={() => setSessions((current) => current.filter((_, index) => index !== sessionIndex))}>Remove</button>}
               </div>
               <div className="grid grid-cols-2 gap-2 p-2">
-                {[{ label: "MMPs", gender: "MMP" as const, text: session.mmpText, result: mmp }, { label: "FMPs", gender: "FMP" as const, text: session.fmpText, result: fmp }].map((box) => (
+                {[{ label: "FMPs", gender: "FMP" as const, text: session.fmpText, result: fmp }, { label: "MMPs", gender: "MMP" as const, text: session.mmpText, result: mmp }].map((box) => (
                   <div key={box.label}><label className="block">{box.label}<textarea className="mt-1 h-28 w-full resize-y border border-slate-300 p-2" value={box.text} onChange={(event) => updateSession(sessionIndex, box.gender === "MMP" ? { mmpText: event.target.value } : { fmpText: event.target.value })} /></label><p>{box.result.players.length} {box.result.players.length === 1 ? "player" : "players"} parsed</p>{box.result.unparsedLines.length > 0 && <p className="text-red-700">Unparsed: {box.result.unparsedLines.join(" | ")}</p>}<div className="mt-1 max-h-20 overflow-auto border-t border-slate-200">{box.result.players.slice(0, 8).map((player) => <div className="grid grid-cols-[1fr_1fr]" key={player.email}><span>{player.name || "(name blank)"}</span><span>{player.email}</span></div>)}</div></div>
                 ))}
               </div>
@@ -310,20 +322,20 @@ export function MasterAdmin({ seasons, initialData }: { seasons: SeasonSummary[]
 
         <button className="mb-3 h-8 border border-slate-400 px-3" type="button" onClick={() => setSessions((current) => [...current, blankSession()])}>+ Add session</button>
 
-        <section className="mb-2 border border-slate-300 bg-white p-2"><label className="block">Additional season invitees (pool-only)<textarea className="mt-1 h-24 w-full border border-slate-300 p-2" value={extraText} onChange={(event) => setExtraText(event.target.value)} /></label></section>
+        <section className="mb-2 border border-slate-300 bg-white"><div className="border-b border-slate-200 p-2 font-semibold">Sub pool players <span className="font-normal text-slate-600">(not regulars in any session; can be pinged to sub into any game)</span></div><div className="grid grid-cols-2 gap-2 p-2">{[{ label: "FMPs", text: extraFmpText, set: setExtraFmpText, result: parsedPlayers(extraFmpText, "FMP") }, { label: "MMPs", text: extraMmpText, set: setExtraMmpText, result: parsedPlayers(extraMmpText, "MMP") }].map((box) => (<div key={box.label}><label className="block">{box.label}<textarea className="mt-1 h-28 w-full resize-y border border-slate-300 p-2" value={box.text} onChange={(event) => box.set(event.target.value)} /></label><p>{box.result.players.length} {box.result.players.length === 1 ? "player" : "players"} parsed</p>{box.result.unparsedLines.length > 0 && <p className="text-red-700">Unparsed: {box.result.unparsedLines.join(" | ")}</p>}<div className="mt-1 max-h-20 overflow-auto border-t border-slate-200">{box.result.players.slice(0, 8).map((player) => <div className="grid grid-cols-[1fr_1fr]" key={player.email}><span>{player.name || "(name blank)"}</span><span>{player.email}</span></div>)}</div></div>))}</div></section>
 
         <section className="border border-slate-300 bg-white">
           <button className="h-9 w-full px-3 text-left" type="button" onClick={() => setSettingsOpen((open) => !open)}>Settings {settingsOpen ? "[-]" : "[+]"}</button>
           {settingsOpen && <div className="border-t border-slate-200 p-3">
             <div className="mb-3 flex items-center gap-3"><label>Rules PDF<input className="ml-2" type="file" accept="application/pdf" onChange={(event) => setRulesPdfFile(event.target.files?.[0] ?? null)} /></label>{initialData?.season.rules_pdf_url && <button className="border border-slate-300 px-2 py-1" type="button" onClick={() => setRemoveRulesPdf(true)}>Remove</button>}<a className="underline" href={initialData?.season.rules_pdf_url ?? undefined} target="_blank">{initialData?.season.rules_pdf_name ?? ""}</a></div>
             <div className="grid grid-cols-4 gap-3 text-slate-900">
-              <label>Timeout hours<input className="block h-8 w-full border border-slate-300 px-2" type="number" min={1} max={168} value={timeoutHours} onChange={(e) => setTimeoutHours(Number(e.target.value))} /></label>
-              <label>Day start<input className="block h-8 w-full border border-slate-300 px-2" type="number" min={0} max={23} value={dayStart} onChange={(e) => setDayStart(Number(e.target.value))} /></label>
-              <label>Day end<input className="block h-8 w-full border border-slate-300 px-2" type="number" min={0} max={23} value={dayEnd} onChange={(e) => setDayEnd(Number(e.target.value))} /></label>
+              <label>Timeout hours<Help text="How long a pinged player has to accept or pass. If they don't answer in time, the request moves on to the next player in the sub queue." /><input className="block h-8 w-full border border-slate-300 px-2" type="number" min={1} max={168} value={timeoutHours} onChange={(e) => setTimeoutHours(Number(e.target.value))} /></label>
+              <label>Day start<Help text="Pings are only sent between Day start and Day end, in the league timezone (24-hour clock, so 8 = 8 AM). A sub request made overnight waits and pings at Day start." /><input className="block h-8 w-full border border-slate-300 px-2" type="number" min={0} max={23} value={dayStart} onChange={(e) => setDayStart(Number(e.target.value))} /></label>
+              <label>Day end<Help text="The last hour pings go out (22 = 10 PM). After this, new pings wait until Day start the next morning." /><input className="block h-8 w-full border border-slate-300 px-2" type="number" min={0} max={23} value={dayEnd} onChange={(e) => setDayEnd(Number(e.target.value))} /></label>
               <label>Timezone<input className="block h-8 w-full border border-slate-300 px-2" value={timezone} onChange={(e) => setTimezone(e.target.value)} /></label>
               <label>Game price<input className="block h-8 w-full border border-slate-300 px-2" value={gamePrice} onChange={(e) => setGamePrice(e.target.value)} /></label>
-              <label>Global claim hours<input className="block h-8 w-full border border-slate-300 px-2" type="number" value={globalClaim} onChange={(e) => setGlobalClaim(Number(e.target.value))} /></label>
-              <label>Gender claim hours<input className="block h-8 w-full border border-slate-300 px-2" type="number" value={genderClaim} onChange={(e) => setGenderClaim(Number(e.target.value))} /></label>
+              <label>Gender claim hours<Help text="Opens first. This many hours before the global window opens, the ping queue stops and any unfilled spot can be claimed first-come, first-served, but only by a player of the needed gender (FMP spots by FMPs, MMP spots by MMPs)." /><input className="block h-8 w-full border border-slate-300 px-2" type="number" value={genderClaim} onChange={(e) => setGenderClaim(Number(e.target.value))} /></label>
+              <label>Global claim hours<Help text="Opens second, this many hours before game time. From then on, anyone can claim any open spot regardless of gender. Example: gender 1 + global 2 means gender-matched claims open 3 hours before the game, and open to everyone 2 hours before." /><input className="block h-8 w-full border border-slate-300 px-2" type="number" value={globalClaim} onChange={(e) => setGlobalClaim(Number(e.target.value))} /></label>
               <label>Claims free<select className="block h-8 w-full border border-slate-300 px-2" value={claimsFree ? "yes" : "no"} onChange={(e) => setClaimsFree(e.target.value === "yes")}><option value="yes">Yes</option><option value="no">No</option></select></label>
             </div>
             <div className="mt-4 flex gap-2"><button className="border border-slate-400 px-2 py-1" disabled={!seasonId} type="button" onClick={() => setConfirmAction("reset")}>Reset responsiveness score</button><button className="border border-red-500 px-2 py-1 text-red-700" disabled={!seasonId} type="button" onClick={() => setConfirmAction("delete")}>Delete season</button></div>
